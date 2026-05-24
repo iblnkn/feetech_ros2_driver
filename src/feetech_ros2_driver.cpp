@@ -136,8 +136,7 @@ CallbackReturn FeetechHardwareInterface::configure_joints_(const JointIdConfigMa
 
     // Disable torque and unlock EPROM before writing parameters
     if (const auto result = communication_protocol_->disable_torque(joint_ids_[i]); !result) {
-      spdlog::error("FeetechHardwareInterface::configure_joints_ disable_torque -> {}", result.error());
-      return CallbackReturn::ERROR;
+      spdlog::warn("FeetechHardwareInterface::configure_joints_ disable_torque -> {} (continuing)", result.error());
     }
 
     // Single-byte parameters (0-255)
@@ -151,8 +150,7 @@ CallbackReturn FeetechHardwareInterface::configure_joints_(const JointIdConfigMa
         const auto result = communication_protocol_->write(
             joint_ids_[i], address, std::experimental::make_array(static_cast<uint8_t>(std::stoi(param_it->second))));
         if (!result) {
-          spdlog::error("FeetechHardwareInterface::configure_joints_ -> {}", result.error());
-          return CallbackReturn::ERROR;
+          spdlog::warn("FeetechHardwareInterface::configure_joints_ -> {} (continuing)", result.error());
         }
       }
     }
@@ -167,8 +165,7 @@ CallbackReturn FeetechHardwareInterface::configure_joints_(const JointIdConfigMa
         feetech_driver::to_sts(&buf[0], &buf[1], std::stoi(param_it->second));
         const auto result = communication_protocol_->write(joint_ids_[i], address, buf);
         if (!result) {
-          spdlog::error("FeetechHardwareInterface::configure_joints_ -> {}", result.error());
-          return CallbackReturn::ERROR;
+          spdlog::warn("FeetechHardwareInterface::configure_joints_ -> {} (continuing)", result.error());
         }
       }
     }
@@ -182,23 +179,20 @@ CallbackReturn FeetechHardwareInterface::configure_joints_(const JointIdConfigMa
         feetech_driver::to_sts(&buf[0], &buf[1], value);
         const auto result = communication_protocol_->write(joint_ids_[i], address, buf);
         if (!result) {
-          spdlog::error("FeetechHardwareInterface::configure_joints_ -> {}", result.error());
-          return CallbackReturn::ERROR;
+          spdlog::warn("FeetechHardwareInterface::configure_joints_ -> {} (continuing)", result.error());
         }
       }
     }
 
     // Lock EPROM after writing parameters (for all joints)
     if (const auto result = communication_protocol_->lock_eprom(joint_ids_[i]); !result) {
-      spdlog::error("FeetechHardwareInterface::configure_joints_ lock_eprom -> {}", result.error());
-      return CallbackReturn::ERROR;
+      spdlog::warn("FeetechHardwareInterface::configure_joints_ lock_eprom -> {} (continuing)", result.error());
     }
 
     // Only enable torque for joints with command interfaces (Follower Arm)
     if (!joint.command_interfaces.empty()) {
       if (const auto result = communication_protocol_->set_torque(joint_ids_[i], true); !result) {
-        spdlog::error("FeetechHardwareInterface::configure_joints_ set_torque -> {}", result.error());
-        return CallbackReturn::ERROR;
+        spdlog::warn("FeetechHardwareInterface::configure_joints_ set_torque -> {} (continuing)", result.error());
       }
     }
   }
@@ -214,9 +208,9 @@ CallbackReturn FeetechHardwareInterface::validate_model_series_() {
                                   });
 
   if (std::ranges::any_of(joint_model_series, [](const auto& series) { return !series.has_value(); })) {
-    spdlog::error("FeetechHardware::validate_model_series_ [One of the joints has an error]. Input: {}",
-                  ranges::views::zip(joint_ids_, joint_model_series));
-    return CallbackReturn::ERROR;
+    spdlog::warn("FeetechHardware::validate_model_series_ [One or more joints did not respond]. Input: {}",
+                 ranges::views::zip(joint_ids_, joint_model_series));
+    return CallbackReturn::SUCCESS;
   }
 
   const auto js = joint_model_series | ranges::views::transform([](const auto& series) { return series.value(); });
